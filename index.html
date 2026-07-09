@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>每日點名系統</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="inner">
+      <div>
+        <h1 id="className">每日點名</h1>
+        <div class="sub" id="dateLabel">載入中…</div>
+      </div>
+      <a class="link" href="admin.html">⚙️ 後台管理</a>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div id="configWarn"></div>
+
+    <div class="stats" id="stats">
+      <div class="stat"><div class="num" id="cAll">–</div><div class="lbl">總人數</div></div>
+      <div class="stat"><div class="num" style="color:var(--present)" id="cPresent">0</div><div class="lbl">出席</div></div>
+      <div class="stat"><div class="num" style="color:var(--late)" id="cLate">0</div><div class="lbl">遲到</div></div>
+      <div class="stat"><div class="num" style="color:var(--leave)" id="cLeave">0</div><div class="lbl">請假</div></div>
+      <div class="stat"><div class="num" style="color:var(--absent)" id="cAbsent">0</div><div class="lbl">缺席</div></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn ghost sm" id="markAllPresent">✓ 全部設為出席</button>
+        <button class="btn gray sm" id="clearAll">清除本日點名</button>
+        <div class="spacer"></div>
+        <span class="hint" id="unmarkedHint"></span>
+      </div>
+      <div id="list"><div class="empty">載入學生名單中…</div></div>
+    </div>
+
+    <p class="hint" style="text-align:center;margin-top:18px">
+      資料即時同步至雲端 · 每天清晨 <span id="refreshHourLbl">6</span>:00 自動翻新為新的一天
+    </p>
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module">
+    import {
+      db, settings, STATUS_ORDER, STATUSES, UNMARKED, statusInfo,
+      getRollCallDate, formatDateHuman, nowTime,
+    } from "./common.js";
+    import {
+      collection, doc, onSnapshot, setDoc, deleteField, serverTimestamp,
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // ---- 設定檔檢查 ----
+    document.getElementById("className").textContent = settings.className + " · 點名";
+    document.getElementById("refreshHourLbl").textContent = settings.refreshHour;
+
+    const toast = (msg) => {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._t);
+      t._t = setTimeout(() => t.classList.remove("show"), 1600);
+    };
+
+    let students = [];
+    let records = {};
+    let currentDate = getRollCallDate();
+    let unsubAttendance = null;
+
+    document.getElementById("dateLabel").textContent = formatDateHuman(currentDate);
+
+    // ---- 訂閱學生名單 ----
+    onSnapshot(collection(db, "students"), (snap) => {
+      students = [];
+      snap.forEach((d) => students.push({ id: d.id, ...d.data() }));
+      students = students
+        .filter((s) => s.active !== false)
+        .sort((a, b) => (a.seatNo ?? 9999) - (b.seatNo ?? 9999) || a.name.localeCompare(b.name, "zh-Hant"));
+      render();
+    }, (err) => showError(err));
+
+    // ---- 訂閱當天出缺席 ----
+    function subscribeAttendance() {
+      if (unsubAttendance) unsubAttendance();
+      unsubAttendance = onSnapshot(doc(db, "attendance", currentDate), (d) => {
+        records = (d.exists() && d.data().records) || {};
+        render();
+      }, (err) => showError(err));
+    }
+    subscribeAttendance();
+
+    // ---- 每分鐘檢查是否跨過翻新時間，若換日則自動重載 ----
+    setInterval(() => {
+      const nd = getRollCallDate();
+      if (nd !== currentDate) {
+        currentDate = nd;
+        document.getElementById("dateLabel").textContent = formatDateHuman(currentDate);
+        subscribeAttendance();
+        toast("已翻新為新的一天");
+      }
+    }, 30000);
+
+    // ---- 寫入單筆狀態 ----
+    async function setStatus(studentId, status) {
+      const cur = records[studentId];
+      const dref = doc(db, "attendance", currentDate);
+      // 再按一次同一狀態 = 取消點名
+      if (cur && cur.status === status) {
+        await setDoc(dref, { date: currentDate, records: { [studentId]: deleteField() } }, { merge: true });
+        return;
+      }
+      const rec = {
+        status,
+        time: (status === "present" || status === "late") ? nowTime() : (cur?.time || ""),
+        note: cur?.note || "",
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(dref, { date: currentDate, records: { [studentId]: rec } }, { merge: true });
+    }
+
+    async function markAllPresent() {
+      const dref = doc(db, "attendance", currentDate);
+      const t = nowTime();
+      const payload = {};
+      students.forEach((s) => {
+        if (!records[s.id]) payload[s.id] = { status: "present", time: t, note: "", updatedAt: serverTimestamp() };
+      });
+      if (!Object.keys(payload).length) { toast("大家都已經點過名了"); return; }
+      await setDoc(dref, { date: currentDate, records: payload }, { merge: true });
+      toast("已將未點名學生設為出席");
+    }
+
+    async function clearAll() {
+      if (!confirm(`確定要清除「${formatDateHuman(currentDate)}」全部的點名紀錄嗎？`)) return;
+      const payload = {};
+      students.forEach((s) => { payload[s.id] = deleteField(); });
+      Object.keys(records).forEach((id) => { payload[id] = deleteField(); });
+      await setDoc(doc(db, "attendance", currentDate), { date: currentDate, records: payload }, { merge: true });
+      toast("已清除本日點名");
+    }
+
+    document.getElementById("markAllPresent").onclick = markAllPresent;
+    document.getElementById("clearAll").onclick = clearAll;
+
+    // ---- 畫面渲染 ----
+    function render() {
+      const counts = { present: 0, late: 0, leave: 0, absent: 0 };
+      students.forEach((s) => { const r = records[s.id]; if (r && counts[r.status] != null) counts[r.status]++; });
+      document.getElementById("cAll").textContent = students.length;
+      document.getElementById("cPresent").textContent = counts.present;
+      document.getElementById("cLate").textContent = counts.late;
+      document.getElementById("cLeave").textContent = counts.leave;
+      document.getElementById("cAbsent").textContent = counts.absent;
+
+      const marked = students.filter((s) => records[s.id]).length;
+      const un = students.length - marked;
+      document.getElementById("unmarkedHint").textContent = un > 0 ? `尚有 ${un} 人未點名` : "全部點名完成 🎉";
+
+      const list = document.getElementById("list");
+      if (!students.length) {
+        list.innerHTML = `<div class="empty">尚未建立學生名單。<br>請到「⚙️ 後台管理」新增學生。</div>`;
+        return;
+      }
+      list.innerHTML = "";
+      students.forEach((s) => {
+        const r = records[s.id];
+        const info = r ? statusInfo(r.status) : UNMARKED;
+        const row = document.createElement("div");
+        row.className = "student";
+        row.innerHTML = `
+          <div class="seat">${s.seatNo ?? "–"}</div>
+          <div class="who">
+            <div class="name">${escapeHtml(s.name)}</div>
+            <div class="meta">
+              <span class="badge" style="background:${info.color}"><span class="dot"></span>${info.label}</span>
+              ${r && r.time ? `<span style="margin-left:6px">🕒 ${r.time}</span>` : ""}
+            </div>
+          </div>
+          <div class="btns"></div>`;
+        const btns = row.querySelector(".btns");
+        STATUS_ORDER.forEach((k) => {
+          const b = document.createElement("button");
+          b.className = "sbtn";
+          b.textContent = STATUSES[k].short;
+          const on = r && r.status === k;
+          b.dataset.on = on ? "1" : "0";
+          if (on) b.style.background = STATUSES[k].color;
+          b.onclick = () => setStatus(s.id, k);
+          btns.appendChild(b);
+        });
+        list.appendChild(row);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function showError(err) {
+      console.error(err);
+      const el = document.getElementById("configWarn");
+      el.innerHTML = `<div class="config-warn">⚠️ 無法連線到 Firebase：${escapeHtml(err.message || err)}<br>
+        請確認 <code>firebase-config.js</code> 已填入正確設定，且 Firestore 已建立。詳見 README.md。</div>`;
+    }
+  </script>
+</body>
+</html>
