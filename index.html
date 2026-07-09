@@ -79,7 +79,7 @@
       snap.forEach((d) => students.push({ id: d.id, ...d.data() }));
       students = students
         .filter((s) => s.active !== false)
-        .sort((a, b) => (a.seatNo ?? 9999) - (b.seatNo ?? 9999) || a.name.localeCompare(b.name, "zh-Hant"));
+        .sort((a, b) => (a.seatNo ?? 9999) - (b.seatNo ?? 9999) || String(a.id).localeCompare(String(b.id)));
       render();
     }, (err) => showError(err));
 
@@ -174,7 +174,7 @@
         row.innerHTML = `
           <div class="seat">${s.seatNo ?? "–"}</div>
           <div class="who">
-            <div class="name">${escapeHtml(s.name)}</div>
+            <div class="name">${s.seatNo ?? "–"} 號</div>
             <div class="meta">
               <span class="badge" style="background:${info.color}"><span class="dot"></span>${info.label}</span>
               ${r && r.time ? `<span style="margin-left:6px">🕒 ${r.time}</span>` : ""}

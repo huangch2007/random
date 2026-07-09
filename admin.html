@@ -62,7 +62,7 @@
           <table id="recTable">
             <thead>
               <tr>
-                <th class="center">座號</th><th>姓名</th><th>狀態</th>
+                <th class="center">座號</th><th>狀態</th>
                 <th>點名時間</th><th>備註</th>
               </tr>
             </thead>
@@ -76,39 +76,35 @@
     <!-- ============ 學生管理 ============ -->
     <section data-panel="students" style="display:none">
       <div class="card">
-        <h2>新增學生</h2>
+        <h2>新增座號</h2>
         <div class="row" style="align-items:flex-end">
-          <div style="width:90px">
-            <label class="fld">座號</label>
-            <input type="number" id="newSeat" min="1" placeholder="座號" />
-          </div>
           <div style="flex:1;min-width:140px">
-            <label class="fld">姓名</label>
-            <input type="text" id="newName" placeholder="學生姓名" />
+            <label class="fld">座號</label>
+            <input type="number" id="newSeat" min="1" placeholder="輸入座號，例如 1" />
           </div>
           <button class="btn" id="addBtn">＋ 新增</button>
         </div>
-        <p class="hint" style="margin-top:8px">提示：也可用「批次匯入」一次貼上多位學生。</p>
+        <p class="hint" style="margin-top:8px">提示：也可用「批次匯入」一次建立多個座號。</p>
         <details style="margin-top:6px">
-          <summary style="cursor:pointer;color:var(--brand-dark);font-weight:700">批次匯入名單</summary>
-          <p class="hint">每行一位，格式：<code>座號,姓名</code>（座號可省略）。例：<br><code>1,王小明</code></p>
-          <textarea id="bulkText" rows="5" placeholder="1,王小明&#10;2,陳美麗&#10;3,林大同"></textarea>
+          <summary style="cursor:pointer;color:var(--brand-dark);font-weight:700">批次匯入座號</summary>
+          <p class="hint">輸入多個座號，可用<strong>逗號、空白或換行</strong>分隔；也可用範圍 <code>1-30</code>。例：<br><code>1-30</code> 或 <code>1,2,3,5,8</code></p>
+          <textarea id="bulkText" rows="4" placeholder="1-30&#10;或&#10;1,2,3,5,8"></textarea>
           <button class="btn ghost sm" id="bulkBtn" style="margin-top:8px">匯入</button>
         </details>
       </div>
 
       <div class="card">
         <div class="row">
-          <h2 style="margin:0">學生名單</h2>
-          <span class="pill" id="studentCount">0 人</span>
+          <h2 style="margin:0">座號名單</h2>
+          <span class="pill" id="studentCount">0 個</span>
         </div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th class="center">座號</th><th>姓名</th><th class="center">啟用</th><th class="center">操作</th></tr></thead>
+            <thead><tr><th class="center">座號</th><th class="center">啟用</th><th class="center">操作</th></tr></thead>
             <tbody id="stuBody"></tbody>
           </table>
         </div>
-        <p class="empty" id="stuEmpty" style="display:none">尚無學生，請於上方新增。</p>
+        <p class="empty" id="stuEmpty" style="display:none">尚無座號，請於上方新增。</p>
       </div>
     </section>
 
@@ -130,7 +126,7 @@
         <button class="btn ghost sm" id="statBtn">📊 統計</button>
         <div class="table-scroll" style="margin-top:12px">
           <table id="statTable" style="display:none">
-            <thead><tr><th class="center">座號</th><th>姓名</th>
+            <thead><tr><th class="center">座號</th>
               <th class="center">出席</th><th class="center">遲到</th>
               <th class="center">請假</th><th class="center">缺席</th><th class="center">未點名</th></tr></thead>
             <tbody id="statBody"></tbody>
@@ -235,7 +231,7 @@
       onSnapshot(collection(db, "students"), (snap) => {
         students = [];
         snap.forEach((s) => students.push({ id: s.id, ...s.data() }));
-        students.sort((a, b) => (a.seatNo ?? 9999) - (b.seatNo ?? 9999) || (a.name || "").localeCompare(b.name || "", "zh-Hant"));
+        students.sort((a, b) => (a.seatNo ?? 9999) - (b.seatNo ?? 9999) || String(a.id).localeCompare(String(b.id)));
         renderStudents();
         loadRecords();
       }, showError);
@@ -248,12 +244,12 @@
       $("bulkBtn").onclick = bulkImport;
       $("expBtn").onclick = exportCsv;
       $("statBtn").onclick = computeStats;
-      $("newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addStudent(); });
+      $("newSeat").addEventListener("keydown", (e) => { if (e.key === "Enter") addStudent(); });
     }
 
     // ================= 學生管理 =================
     function renderStudents() {
-      $("studentCount").textContent = `${students.length} 人`;
+      $("studentCount").textContent = `${students.length} 個`;
       const body = $("stuBody");
       $("stuEmpty").style.display = students.length ? "none" : "";
       body.innerHTML = "";
@@ -261,25 +257,23 @@
         const tr = document.createElement("tr");
         const active = s.active !== false;
         tr.innerHTML = `
-          <td class="center" style="width:70px"><input type="number" value="${s.seatNo ?? ""}" data-f="seat" style="width:64px"></td>
-          <td><input type="text" value="${escapeHtml(s.name)}" data-f="name"></td>
+          <td class="center" style="width:120px"><input type="number" value="${s.seatNo ?? ""}" data-f="seat" style="width:90px"></td>
           <td class="center"><input type="checkbox" ${active ? "checked" : ""} data-f="active"></td>
           <td class="center" style="white-space:nowrap">
             <button class="btn ghost sm" data-a="save">儲存</button>
             <button class="btn danger sm" data-a="del">刪除</button>
           </td>`;
         tr.querySelector('[data-a="save"]').onclick = async () => {
-          const seat = tr.querySelector('[data-f="seat"]').value;
-          const name = tr.querySelector('[data-f="name"]').value.trim();
+          const seatRaw = tr.querySelector('[data-f="seat"]').value;
           const active = tr.querySelector('[data-f="active"]').checked;
-          if (!name) { toast("姓名不可空白"); return; }
-          await updateDoc(doc(db, "students", s.id), {
-            seatNo: seat === "" ? null : Number(seat), name, active,
-          });
+          if (seatRaw === "") { toast("座號不可空白"); return; }
+          const seat = Number(seatRaw);
+          if (students.some((o) => o.id !== s.id && o.seatNo === seat)) { toast(`座號 ${seat} 已存在`); return; }
+          await updateDoc(doc(db, "students", s.id), { seatNo: seat, active });
           toast("已儲存");
         };
         tr.querySelector('[data-a="del"]').onclick = async () => {
-          if (!confirm(`確定刪除學生「${s.name}」？（歷史點名紀錄不會一併刪除）`)) return;
+          if (!confirm(`確定刪除座號 ${s.seatNo}？（歷史點名紀錄不會一併刪除）`)) return;
           await deleteDoc(doc(db, "students", s.id));
           toast("已刪除");
         };
@@ -288,36 +282,42 @@
     }
 
     async function addStudent() {
-      const name = $("newName").value.trim();
-      let seat = $("newSeat").value;
-      if (!name) { toast("請輸入姓名"); return; }
+      const seatRaw = $("newSeat").value;
+      if (seatRaw === "") { toast("請輸入座號"); return; }
+      const seat = Number(seatRaw);
+      if (students.some((o) => o.seatNo === seat)) { toast(`座號 ${seat} 已存在`); return; }
       await addDoc(collection(db, "students"), {
-        name, seatNo: seat === "" ? null : Number(seat),
-        active: true, createdAt: serverTimestamp(),
+        seatNo: seat, active: true, createdAt: serverTimestamp(),
       });
-      $("newName").value = "";
-      $("newSeat").value = seat === "" ? "" : Number(seat) + 1;
-      toast("已新增學生");
-      $("newName").focus();
+      $("newSeat").value = seat + 1;
+      toast("已新增座號");
+      $("newSeat").focus();
     }
 
     async function bulkImport() {
-      const lines = $("bulkText").value.split("\n").map((l) => l.trim()).filter(Boolean);
-      if (!lines.length) { toast("請先貼上名單"); return; }
-      let n = 0;
-      for (const line of lines) {
-        const parts = line.split(/[,，\t]/).map((x) => x.trim());
-        let seat = null, name = "";
-        if (parts.length >= 2) { seat = parts[0] === "" ? null : Number(parts[0]); name = parts[1]; }
-        else { name = parts[0]; }
-        if (!name) continue;
-        await addDoc(collection(db, "students"), {
-          name, seatNo: seat, active: true, createdAt: serverTimestamp(),
-        });
+      const raw = $("bulkText").value;
+      if (!raw.trim()) { toast("請先輸入座號"); return; }
+      // 支援逗號、空白、換行分隔，以及 1-30 範圍
+      const seats = new Set();
+      raw.split(/[\s,，、]+/).map((x) => x.trim()).filter(Boolean).forEach((tok) => {
+        const range = tok.match(/^(\d+)\s*[-~到]\s*(\d+)$/);
+        if (range) {
+          let a = Number(range[1]), b = Number(range[2]);
+          if (a > b) [a, b] = [b, a];
+          for (let i = a; i <= b; i++) seats.add(i);
+        } else if (/^\d+$/.test(tok)) {
+          seats.add(Number(tok));
+        }
+      });
+      const existing = new Set(students.map((s) => s.seatNo));
+      let n = 0, skipped = 0;
+      for (const seat of [...seats].sort((a, b) => a - b)) {
+        if (existing.has(seat)) { skipped++; continue; }
+        await addDoc(collection(db, "students"), { seatNo: seat, active: true, createdAt: serverTimestamp() });
         n++;
       }
       $("bulkText").value = "";
-      toast(`已匯入 ${n} 位學生`);
+      toast(`已匯入 ${n} 個座號${skipped ? `（略過 ${skipped} 個重複）` : ""}`);
     }
 
     // ================= 出缺席紀錄 =================
@@ -348,7 +348,6 @@
         ).join("");
         tr.innerHTML = `
           <td class="center">${s.seatNo ?? "–"}</td>
-          <td>${escapeHtml(s.name)}</td>
           <td><select data-f="status" style="width:auto">${opts}</select></td>
           <td><input type="time" data-f="time" value="${r?.time || ""}" style="width:120px"></td>
           <td><input type="text" data-f="note" value="${escapeHtml(r?.note || "")}" placeholder="—"></td>`;
@@ -421,13 +420,13 @@
       const start = $("expStart").value, end = $("expEnd").value;
       if (!start || !end || start > end) { toast("請確認日期範圍"); return; }
       const { dates, map } = await fetchRange(start, end);
-      const rows = [["日期", "星期", "座號", "姓名", "狀態", "點名時間", "備註"]];
+      const rows = [["日期", "星期", "座號", "狀態", "點名時間", "備註"]];
       dates.forEach((dk) => {
         const wd = formatDateShort(dk).match(/（(.)）/)?.[1] || "";
         students.forEach((s) => {
           const r = map[dk][s.id];
           const st = r ? statusInfo(r.status).label : "未點名";
-          rows.push([dk, wd, s.seatNo ?? "", s.name, st, r?.time || "", r?.note || ""]);
+          rows.push([dk, wd, s.seatNo ?? "", st, r?.time || "", r?.note || ""]);
         });
       });
       const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n");
@@ -453,7 +452,7 @@
           if (r && c[r.status] != null) c[r.status]++; else c.unmarked++;
         });
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td class="center">${s.seatNo ?? "–"}</td><td>${escapeHtml(s.name)}</td>
+        tr.innerHTML = `<td class="center">${s.seatNo ?? "–"}</td>
           <td class="center">${c.present}</td><td class="center">${c.late}</td>
           <td class="center">${c.leave}</td><td class="center">${c.absent}</td>
           <td class="center">${c.unmarked}</td>`;

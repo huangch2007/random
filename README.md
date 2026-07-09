@@ -81,7 +81,7 @@ service cloud.firestore {
 Firestore 內會有兩個 collection：
 
 - **`students`**：每位學生一份文件
-  `{ name: "王小明", seatNo: 1, active: true, createdAt }`
+  `{ seatNo: 1, active: true, createdAt }`
 - **`attendance`**：每天一份文件，文件 ID 是日期 `YYYY-MM-DD`
   ```
   {
@@ -99,8 +99,8 @@ Firestore 內會有兩個 collection：
 
 | 想做的事 | 怎麼做 |
 |---|---|
-| 新增/刪除學生 | 後台 → 👥 學生管理 |
-| 一次匯入整班名單 | 學生管理 → 「批次匯入名單」，每行 `座號,姓名` |
+| 新增/刪除座號 | 後台 → 👥 學生管理 |
+| 一次匯入整班座號 | 學生管理 → 「批次匯入座號」，例如 `1-30` |
 | 修改昨天/上週的點名 | 後台 → 📅 出缺席紀錄 → 選日期 |
 | 匯出成績給家長/存檔 | 後台 → 📤 統計匯出 → 選區間 → 下載 CSV |
 | 改班級名稱、密碼、翻新時間 | 編輯 `firebase-config.js` |
