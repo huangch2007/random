@@ -32,4 +32,11 @@ export const settings = {
   // 每天幾點「換成新的一天」重新開始點名（24 小時制）。
   // 6 代表：清晨 6:00 之前都還算「前一天」，6:00 一到就翻新為當天。
   refreshHour: 6,
+
+  // 準時燈號時間界線（24 小時制 "HH:MM"）：
+  //   到校時間 < onTimeBefore        → 🟢 綠燈（準時）
+  //   onTimeBefore ~ lateAfter 之間  → 🟡 黃燈（快遲到）
+  //   到校時間 >= lateAfter          → 🔴 紅燈（遲到）
+  onTimeBefore: "07:50",
+  lateAfter: "08:00",
 };

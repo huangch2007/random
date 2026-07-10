@@ -30,8 +30,14 @@
 
     <div class="card">
       <div class="grid-head">
-        <div class="grid-title">👇 找到你的座號，按一下就完成點名！</div>
-        <span class="hint" id="unmarkedHint"></span>
+        <div>
+          <div class="grid-title">👇 找到你的座號，按一下就完成點名！</div>
+          <div class="hint" id="lightRule"></div>
+        </div>
+        <div style="text-align:right">
+          <div class="hint" id="unmarkedHint"></div>
+          <div class="light-tally" id="lightTally"></div>
+        </div>
       </div>
       <div id="grid" class="grid"></div>
       <div id="gridEmpty" class="empty" style="display:none">
@@ -48,7 +54,8 @@
 
   <script type="module">
     import {
-      db, settings, UNMARKED, statusInfo,
+      db, settings, statusInfo,
+      punctuality, punctualityTier, tierInfo,
       getRollCallDate, formatDateHuman, nowTime,
     } from "./common.js";
     import {
@@ -58,6 +65,8 @@
     // ---- 設定檔檢查 ----
     document.getElementById("className").textContent = settings.className + " · 點名";
     document.getElementById("refreshHourLbl").textContent = settings.refreshHour;
+    document.getElementById("lightRule").textContent =
+      `🟢 ${punctuality.onTimeBefore} 前準時　🟡 ${punctuality.onTimeBefore}–${punctuality.lateAfter} 快遲到　🔴 ${punctuality.lateAfter} 後遲到`;
 
     const toast = (msg) => {
       const t = document.getElementById("toast");
@@ -137,6 +146,15 @@
       const un = students.length - marked;
       document.getElementById("unmarkedHint").textContent = un > 0 ? `還有 ${un} 人沒點` : "全部到齊 🎉";
 
+      // 準時燈號統計（只算有到校的 present 紀錄）
+      const tiers = { green: 0, yellow: 0, red: 0 };
+      students.forEach((s) => {
+        const r = records[s.id];
+        if (r && r.status === "present") { const t = punctualityTier(r.time); if (t) tiers[t]++; }
+      });
+      document.getElementById("lightTally").innerHTML =
+        `🟢 <b>${tiers.green}</b>　🟡 <b>${tiers.yellow}</b>　🔴 <b>${tiers.red}</b>`;
+
       const grid = document.getElementById("grid");
       const empty = document.getElementById("gridEmpty");
       if (!students.length) {
@@ -148,16 +166,28 @@
       grid.innerHTML = "";
       students.forEach((s) => {
         const r = records[s.id];
-        const info = r ? statusInfo(r.status) : UNMARKED;
+        // 到校（present）→ 依時間顯示紅黃綠燈；其他狀態沿用原本顏色
+        let bg = null, label = "點我";
+        if (r) {
+          if (r.status === "present") {
+            const ti = tierInfo(r.time);
+            bg = ti ? ti.color : statusInfo("present").color;
+            label = ti ? ti.label : "出席";
+          } else {
+            const info = statusInfo(r.status);
+            bg = info.color;
+            label = info.label;
+          }
+        }
         const cell = document.createElement("button");
         cell.className = "cell" + (r ? " marked" : "");
         cell.dataset.status = r ? r.status : "unmarked";
-        if (r) cell.style.background = info.color;
+        if (bg) cell.style.background = bg;
         cell.innerHTML = `
           <span class="cell-seat">${s.seatNo ?? "–"}</span>
-          <span class="cell-status">${r ? info.label : "點我"}</span>
+          <span class="cell-status">${label}</span>
           <span class="cell-time">${r && r.time ? r.time : ""}</span>`;
-        // 小孩按一下 = 出席；再按一下 = 取消（沿用 setStatus 的切換）
+        // 小孩按一下 = 到校（present）；再按一下 = 取消（沿用 setStatus 的切換）
         cell.onclick = () => setStatus(s.id, "present");
         grid.appendChild(cell);
       });

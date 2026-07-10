@@ -27,6 +27,34 @@ export function statusInfo(key) {
 }
 
 // ------------------------------------------------------------
+//  準時燈號（依到校時間判斷 紅／黃／綠燈）
+// ------------------------------------------------------------
+export const punctuality = {
+  onTimeBefore: settings.onTimeBefore || "07:50",
+  lateAfter: settings.lateAfter || "08:00",
+};
+
+export const TIERS = {
+  green:  { key: "green",  label: "準時",   light: "🟢", color: "#16a34a" },
+  yellow: { key: "yellow", label: "快遲到", light: "🟡", color: "#eab308" },
+  red:    { key: "red",    label: "遲到",   light: "🔴", color: "#dc2626" },
+};
+
+// 傳入 "HH:MM" 到校時間，回傳 "green" / "yellow" / "red"；無時間則回傳 null。
+// （"HH:MM" 皆補零，字串比較即等同時間比較）
+export function punctualityTier(time) {
+  if (!time) return null;
+  if (time < punctuality.onTimeBefore) return "green";
+  if (time < punctuality.lateAfter) return "yellow";
+  return "red";
+}
+
+export function tierInfo(time) {
+  const t = punctualityTier(time);
+  return t ? TIERS[t] : null;
+}
+
+// ------------------------------------------------------------
 //  日期 / 時間工具
 // ------------------------------------------------------------
 export const pad = (n) => String(n).padStart(2, "0");

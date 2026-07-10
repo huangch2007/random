@@ -63,7 +63,7 @@
             <thead>
               <tr>
                 <th class="center">座號</th><th>狀態</th>
-                <th>點名時間</th><th>備註</th>
+                <th>點名時間</th><th class="center">準時</th><th>備註</th>
               </tr>
             </thead>
             <tbody id="recBody"></tbody>
@@ -142,6 +142,7 @@
         <table>
           <tr><td>班級名稱</td><td id="hClass"></td></tr>
           <tr><td>每日翻新時間</td><td id="hRefresh"></td></tr>
+          <tr><td>準時燈號</td><td id="hLight"></td></tr>
           <tr><td>今日點名日期</td><td id="hToday"></td></tr>
         </table>
         <p class="hint" style="margin-top:10px">
@@ -165,6 +166,7 @@
   <script type="module">
     import {
       db, settings, STATUS_ORDER, STATUSES, UNMARKED, statusInfo,
+      punctuality, tierInfo,
       getRollCallDate, formatDateHuman, formatDateShort,
     } from "./common.js";
     import {
@@ -218,6 +220,8 @@
       // 設定說明
       $("hClass").textContent = settings.className;
       $("hRefresh").textContent = `每天清晨 ${settings.refreshHour}:00`;
+      $("hLight").textContent =
+        `🟢 ${punctuality.onTimeBefore} 前　🟡 ${punctuality.onTimeBefore}–${punctuality.lateAfter}　🔴 ${punctuality.lateAfter} 後`;
       $("hToday").textContent = formatDateHuman(getRollCallDate());
 
       // 日期預設
@@ -338,10 +342,17 @@
       const body = $("recBody");
       $("recEmpty").style.display = students.length ? "none" : "";
       const counts = { present: 0, late: 0, leave: 0, absent: 0, unmarked: 0 };
+      const tiers = { green: 0, yellow: 0, red: 0 };
       body.innerHTML = "";
       students.forEach((s) => {
         const r = recData[s.id];
         if (r && counts[r.status] != null) counts[r.status]++; else counts.unmarked++;
+        // 準時燈號（只針對有到校的 present 紀錄）
+        const ti = (r && r.status === "present") ? tierInfo(r.time) : null;
+        if (ti) tiers[ti.key]++;
+        const lightCell = ti
+          ? `<span class="light-dot"><span class="ld" style="background:${ti.color}"></span>${ti.label}</span>`
+          : `<span class="muted">—</span>`;
         const tr = document.createElement("tr");
         const opts = ['<option value="">未點名</option>'].concat(
           STATUS_ORDER.map((k) => `<option value="${k}" ${r && r.status === k ? "selected" : ""}>${STATUSES[k].label}</option>`)
@@ -350,6 +361,7 @@
           <td class="center">${s.seatNo ?? "–"}</td>
           <td><select data-f="status" style="width:auto">${opts}</select></td>
           <td><input type="time" data-f="time" value="${r?.time || ""}" style="width:120px"></td>
+          <td class="center">${lightCell}</td>
           <td><input type="text" data-f="note" value="${escapeHtml(r?.note || "")}" placeholder="—"></td>`;
         const save = async () => {
           const status = tr.querySelector('[data-f="status"]').value;
@@ -373,7 +385,8 @@
         `遲到 <strong style="color:var(--late)">${counts.late}</strong>、` +
         `請假 <strong style="color:var(--leave)">${counts.leave}</strong>、` +
         `缺席 <strong style="color:var(--absent)">${counts.absent}</strong>、` +
-        `未點名 <strong>${counts.unmarked}</strong>`;
+        `未點名 <strong>${counts.unmarked}</strong>` +
+        `<br>到校準時：🟢 <strong>${tiers.green}</strong>　🟡 <strong>${tiers.yellow}</strong>　🔴 <strong>${tiers.red}</strong>`;
     }
 
     async function recAllPresent() {
@@ -420,13 +433,14 @@
       const start = $("expStart").value, end = $("expEnd").value;
       if (!start || !end || start > end) { toast("請確認日期範圍"); return; }
       const { dates, map } = await fetchRange(start, end);
-      const rows = [["日期", "星期", "座號", "狀態", "點名時間", "備註"]];
+      const rows = [["日期", "星期", "座號", "狀態", "點名時間", "準時燈號", "備註"]];
       dates.forEach((dk) => {
         const wd = formatDateShort(dk).match(/（(.)）/)?.[1] || "";
         students.forEach((s) => {
           const r = map[dk][s.id];
           const st = r ? statusInfo(r.status).label : "未點名";
-          rows.push([dk, wd, s.seatNo ?? "", st, r?.time || "", r?.note || ""]);
+          const ti = (r && r.status === "present") ? tierInfo(r.time) : null;
+          rows.push([dk, wd, s.seatNo ?? "", st, r?.time || "", ti ? ti.label : "", r?.note || ""]);
         });
       });
       const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n");
