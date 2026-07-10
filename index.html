@@ -29,13 +29,14 @@
     </div>
 
     <div class="card">
-      <div class="row" style="margin-bottom:10px">
-        <button class="btn ghost sm" id="markAllPresent">✓ 全部設為出席</button>
-        <button class="btn gray sm" id="clearAll">清除本日點名</button>
-        <div class="spacer"></div>
+      <div class="grid-head">
+        <div class="grid-title">👇 找到你的座號，按一下就完成點名！</div>
         <span class="hint" id="unmarkedHint"></span>
       </div>
-      <div id="list"><div class="empty">載入學生名單中…</div></div>
+      <div id="grid" class="grid"></div>
+      <div id="gridEmpty" class="empty" style="display:none">
+        尚未建立座號。<br>請到「⚙️ 後台管理」新增座號。
+      </div>
     </div>
 
     <p class="hint" style="text-align:center;margin-top:18px">
@@ -47,7 +48,7 @@
 
   <script type="module">
     import {
-      db, settings, STATUS_ORDER, STATUSES, UNMARKED, statusInfo,
+      db, settings, UNMARKED, statusInfo,
       getRollCallDate, formatDateHuman, nowTime,
     } from "./common.js";
     import {
@@ -122,30 +123,6 @@
       await setDoc(dref, { date: currentDate, records: { [studentId]: rec } }, { merge: true });
     }
 
-    async function markAllPresent() {
-      const dref = doc(db, "attendance", currentDate);
-      const t = nowTime();
-      const payload = {};
-      students.forEach((s) => {
-        if (!records[s.id]) payload[s.id] = { status: "present", time: t, note: "", updatedAt: serverTimestamp() };
-      });
-      if (!Object.keys(payload).length) { toast("大家都已經點過名了"); return; }
-      await setDoc(dref, { date: currentDate, records: payload }, { merge: true });
-      toast("已將未點名學生設為出席");
-    }
-
-    async function clearAll() {
-      if (!confirm(`確定要清除「${formatDateHuman(currentDate)}」全部的點名紀錄嗎？`)) return;
-      const payload = {};
-      students.forEach((s) => { payload[s.id] = deleteField(); });
-      Object.keys(records).forEach((id) => { payload[id] = deleteField(); });
-      await setDoc(doc(db, "attendance", currentDate), { date: currentDate, records: payload }, { merge: true });
-      toast("已清除本日點名");
-    }
-
-    document.getElementById("markAllPresent").onclick = markAllPresent;
-    document.getElementById("clearAll").onclick = clearAll;
-
     // ---- 畫面渲染 ----
     function render() {
       const counts = { present: 0, late: 0, leave: 0, absent: 0 };
@@ -158,41 +135,31 @@
 
       const marked = students.filter((s) => records[s.id]).length;
       const un = students.length - marked;
-      document.getElementById("unmarkedHint").textContent = un > 0 ? `尚有 ${un} 人未點名` : "全部點名完成 🎉";
+      document.getElementById("unmarkedHint").textContent = un > 0 ? `還有 ${un} 人沒點` : "全部到齊 🎉";
 
-      const list = document.getElementById("list");
+      const grid = document.getElementById("grid");
+      const empty = document.getElementById("gridEmpty");
       if (!students.length) {
-        list.innerHTML = `<div class="empty">尚未建立學生名單。<br>請到「⚙️ 後台管理」新增學生。</div>`;
+        grid.innerHTML = "";
+        empty.style.display = "";
         return;
       }
-      list.innerHTML = "";
+      empty.style.display = "none";
+      grid.innerHTML = "";
       students.forEach((s) => {
         const r = records[s.id];
         const info = r ? statusInfo(r.status) : UNMARKED;
-        const row = document.createElement("div");
-        row.className = "student";
-        row.innerHTML = `
-          <div class="seat">${s.seatNo ?? "–"}</div>
-          <div class="who">
-            <div class="name">${s.seatNo ?? "–"} 號</div>
-            <div class="meta">
-              <span class="badge" style="background:${info.color}"><span class="dot"></span>${info.label}</span>
-              ${r && r.time ? `<span style="margin-left:6px">🕒 ${r.time}</span>` : ""}
-            </div>
-          </div>
-          <div class="btns"></div>`;
-        const btns = row.querySelector(".btns");
-        STATUS_ORDER.forEach((k) => {
-          const b = document.createElement("button");
-          b.className = "sbtn";
-          b.textContent = STATUSES[k].short;
-          const on = r && r.status === k;
-          b.dataset.on = on ? "1" : "0";
-          if (on) b.style.background = STATUSES[k].color;
-          b.onclick = () => setStatus(s.id, k);
-          btns.appendChild(b);
-        });
-        list.appendChild(row);
+        const cell = document.createElement("button");
+        cell.className = "cell" + (r ? " marked" : "");
+        cell.dataset.status = r ? r.status : "unmarked";
+        if (r) cell.style.background = info.color;
+        cell.innerHTML = `
+          <span class="cell-seat">${s.seatNo ?? "–"}</span>
+          <span class="cell-status">${r ? info.label : "點我"}</span>
+          <span class="cell-time">${r && r.time ? r.time : ""}</span>`;
+        // 小孩按一下 = 出席；再按一下 = 取消（沿用 setStatus 的切換）
+        cell.onclick = () => setStatus(s.id, "present");
+        grid.appendChild(cell);
       });
     }
 
