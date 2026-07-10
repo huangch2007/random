@@ -53,11 +53,13 @@
   <div id="toast"></div>
 
   <script type="module">
+    // ⚠️ 版本號：每次改動 common.js 的匯出介面後，把 ?v= 的數字 +1，
+    //    避免使用者的瀏覽器混用「新網頁 + 舊快取的 common.js」而卡住。
     import {
       db, settings, statusInfo,
       punctuality, punctualityTier, tierInfo,
       getRollCallDate, formatDateHuman, nowTime,
-    } from "./common.js";
+    } from "./common.js?v=2";
     import {
       collection, doc, onSnapshot, setDoc, deleteField, serverTimestamp,
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
